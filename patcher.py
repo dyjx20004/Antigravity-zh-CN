@@ -56,7 +56,8 @@ def write_text(path, content):
 
 def stop_antigravity():
     print("[执行] 正在关闭 Antigravity 相关进程...")
-    for proc_name in ("Antigravity.exe", "language_server.exe"):
+    target_procs = ("Antigravity.exe", "language_server.exe")
+    for proc_name in target_procs:
         subprocess.run(
             ["taskkill", "/F", "/T", "/IM", proc_name],
             stdout=subprocess.DEVNULL,
@@ -64,16 +65,27 @@ def stop_antigravity():
             check=False,
         )
 
-    deadline = time.time() + 6.0
+    deadline = time.time() + 10.0
     while time.time() < deadline:
-        res = subprocess.run(
-            ["tasklist", "/FI", "IMAGENAME eq Antigravity.exe", "/NH"],
-            capture_output=True,
-            text=True,
-            check=False,
-        )
-        if "Antigravity.exe" not in (res.stdout or ""):
+        alive = []
+        for proc_name in target_procs:
+            res = subprocess.run(
+                ["tasklist", "/FI", f"IMAGENAME eq {proc_name}", "/NH"],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            if proc_name.lower() in (res.stdout or "").lower():
+                alive.append(proc_name)
+        if not alive:
             break
+        for proc_name in alive:
+            subprocess.run(
+                ["taskkill", "/F", "/T", "/IM", proc_name],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                check=False,
+            )
         time.sleep(0.25)
 
 
