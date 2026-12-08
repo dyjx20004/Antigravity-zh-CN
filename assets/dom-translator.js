@@ -1503,10 +1503,6 @@ const combinedDict = Object.assign({}, coreWords, dictionary);
       skipCache.set(element, true);
       return true;
     }
-    if (element.closest && element.closest('[data-agy-zh-quota-ui="1"]')) {
-      skipCache.set(element, true);
-      return true;
-    }
 
     // 核心保护：斜杠命令与提及建议菜单的触发词标签（保持 /boost, /schedule, /browser 等原生命令标识不变）
     // 但针对提及菜单（@）中的分类标签（如 Rules -> 规则, Conversation -> 对话 等）放行汉化

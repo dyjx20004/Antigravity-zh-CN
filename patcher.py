@@ -15,7 +15,6 @@ TOOLS_DIR = os.path.dirname(os.path.abspath(__file__))
 ASSETS_DIR = os.path.join(TOOLS_DIR, "assets")
 DOM_ASSET_PATH = os.path.join(ASSETS_DIR, "dom-translator.js")
 MENU_ASSET_PATH = os.path.join(ASSETS_DIR, "menu-translator.js")
-QUOTA_ASSET_PATH = os.path.join(ASSETS_DIR, "quota-widget.js")
 MAIN_PATCHES_PATH = os.path.join(ASSETS_DIR, "main_patches.json")
 MENU_DICT_PATH = os.path.join(ASSETS_DIR, "menu_dict.json")
 
@@ -37,7 +36,7 @@ def default_resources_dir():
 
 def compute_assets_hash():
     h = hashlib.sha256()
-    for p in (DOM_ASSET_PATH, MENU_ASSET_PATH, QUOTA_ASSET_PATH, MAIN_PATCHES_PATH, MENU_DICT_PATH):
+    for p in (os.path.abspath(__file__), DOM_ASSET_PATH, MENU_ASSET_PATH, MAIN_PATCHES_PATH, MENU_DICT_PATH):
         if os.path.exists(p):
             with open(p, "rb") as f:
                 h.update(f.read())
@@ -137,6 +136,20 @@ def upsert_injection(file_path, injection_code, marker, label):
 
     write_text(file_path, existing.rstrip() + "\n\n" + injection_code.strip() + "\n")
     print(f"[成功] 已注入 {label} ({os.path.basename(file_path)})")
+    return True
+
+
+def remove_injection(file_path, marker, label):
+    """仅适用于移除位于文件尾部的注入块（会截断 marker 起始位置至文件末尾）。"""
+    if not os.path.exists(file_path):
+        return False
+    existing = read_text(file_path)
+    idx = existing.find(marker)
+    if idx == -1:
+        return False
+    base = existing[:idx].rstrip()
+    write_text(file_path, base + "\n")
+    print(f"[清理] 已移除 {label} ({os.path.basename(file_path)})")
     return True
 
 
@@ -259,126 +272,12 @@ def apply_main_patches(app_dir):
             "  const trimmed = typeof lbl === 'string' ? lbl.trim() : '';\n"
             "  return contextMenuTranslationMap[lbl] || contextMenuTranslationMap[trimmed] || lbl;\n"
             "}\n"
-            "(function () {\n"
-            "  if (globalThis.__agyZhUsageIpcRegistered) return;\n"
-            "  globalThis.__agyZhUsageIpcRegistered = true;\n"
-            "  try {\n"
-            "    const fs = require('fs');\n"
-            "    const os = require('os');\n"
-            "    const p = require('path');\n"
-            "    electron_1.ipcMain.handle('agy-zh:get-usage-summary', async (_event, convId) => {\n"
-            "      try {\n"
-            "        const baseDir = p.join(os.homedir(), '.gemini', 'antigravity');\n"
-            "        const brainDir = p.join(baseDir, 'brain');\n"
-            "        const cacheFile = p.join(baseDir, 'plugin_data', 'usage-tracker', 'usage-cache.json');\n"
-            "        let cache = { version: 1, conversations: {} };\n"
-            "        try {\n"
-            "          if (fs.existsSync(cacheFile)) {\n"
-            "            const parsed = JSON.parse(fs.readFileSync(cacheFile, 'utf8'));\n"
-            "            if (parsed && parsed.conversations) cache = parsed;\n"
-            "          }\n"
-            "        } catch (_) {}\n"
-            "        const prevConvs = cache.conversations || {};\n"
-            "        const convs = {};\n"
-            "        let dirty = false;\n"
-            "        if (fs.existsSync(brainDir)) {\n"
-            "          const entries = fs.readdirSync(brainDir, { withFileTypes: true });\n"
-            "          for (const ent of entries) {\n"
-            "            if (!ent.isDirectory()) continue;\n"
-            "            const cid = ent.name;\n"
-            "            const logPath = p.join(brainDir, cid, '.system_generated', 'logs', 'transcript.jsonl');\n"
-            "            let st;\n"
-            "            try { st = fs.statSync(logPath); } catch (_) { continue; }\n"
-            "            const prev = prevConvs[cid];\n"
-            "            if (prev && prev.mtimeMs === st.mtimeMs && prev.size === st.size && Array.isArray(prev.turns)) {\n"
-            "              convs[cid] = prev;\n"
-            "              continue;\n"
-            "            }\n"
-            "            dirty = true;\n"
-            "            const turns = [];\n"
-            "            const lines = fs.readFileSync(logPath, 'utf8').split(/\\r?\\n/);\n"
-            "            for (const line of lines) {\n"
-            "              if (!line || !line.includes('input_tokens')) continue;\n"
-            "              try {\n"
-            "                const obj = JSON.parse(line);\n"
-            "                if (typeof obj.model === 'string' && typeof obj.input_tokens === 'number' && typeof obj.output_tokens === 'number') {\n"
-            "                  const pts = obj.created_at ? Date.parse(obj.created_at) : NaN;\n"
-            "                  const tsMs = Number.isFinite(pts) ? pts : st.mtimeMs;\n"
-            "                  turns.push({\n"
-            "                    ts: obj.created_at || new Date(tsMs).toISOString(),\n"
-            "                    tsMs,\n"
-            "                    model: obj.model,\n"
-            "                    input: obj.input_tokens,\n"
-            "                    output: obj.output_tokens,\n"
-            "                    cacheRead: typeof obj.cache_read_tokens === 'number' ? obj.cache_read_tokens : 0,\n"
-            "                    step: typeof obj.step_index === 'number' ? obj.step_index : null,\n"
-            "                  });\n"
-            "                }\n"
-            "              } catch (_) {}\n"
-            "            }\n"
-            "            const lastTurnTs = turns.length > 0 ? turns[turns.length - 1].tsMs : st.mtimeMs;\n"
-            "            convs[cid] = { mtimeMs: st.mtimeMs, size: st.size, lastTurnTs, turns };\n"
-            "          }\n"
-            "        }\n"
-            "        if (dirty) {\n"
-            "          try {\n"
-            "            fs.mkdirSync(p.dirname(cacheFile), { recursive: true });\n"
-            "            fs.writeFileSync(cacheFile, JSON.stringify({ version: 1, updatedAt: new Date().toISOString(), conversations: convs }), 'utf8');\n"
-            "          } catch (_) {}\n"
-            "        }\n"
-            "        const now = Date.now();\n"
-            "        const start5h = now - 5 * 3600 * 1000;\n"
-            "        const d = new Date(now); d.setHours(0, 0, 0, 0);\n"
-            "        const startToday = d.getTime();\n"
-            "        let fiveHourTotal = 0, todayTotal = 0;\n"
-            "        let activeId = convId && convs[convId] ? convId : '';\n"
-            "        let latestTs = -1;\n"
-            "        for (const [cid, info] of Object.entries(convs)) {\n"
-            "          const turns = Array.isArray(info.turns) ? info.turns : [];\n"
-            "          const lt = info.lastTurnTs || info.mtimeMs || 0;\n"
-            "          if (!convId && turns.length > 0 && lt > latestTs) { latestTs = lt; activeId = cid; }\n"
-            "          for (const t of turns) {\n"
-            "            const tot = (t.input || 0) + (t.output || 0);\n"
-            "            if ((t.tsMs || 0) >= start5h) fiveHourTotal += tot;\n"
-            "            if ((t.tsMs || 0) >= startToday) todayTotal += tot;\n"
-            "          }\n"
-            "        }\n"
-            "        const activeTurns = activeId && convs[activeId] && Array.isArray(convs[activeId].turns) ? convs[activeId].turns : [];\n"
-            "        let sessionInput = 0, sessionOutput = 0, sessionCacheRead = 0;\n"
-            "        for (const t of activeTurns) {\n"
-            "          sessionInput += (t.input || 0);\n"
-            "          sessionOutput += (t.output || 0);\n"
-            "          sessionCacheRead += (t.cacheRead || 0);\n"
-            "        }\n"
-            "        const sessionTotal = sessionInput + sessionOutput;\n"
-            "        const denom = sessionInput + sessionCacheRead;\n"
-            "        const cacheHitRate = denom > 0 ? Math.round((sessionCacheRead / denom) * 1000) / 10 : 0;\n"
-            "        const lastTurn = activeTurns.length > 0 ? activeTurns[activeTurns.length - 1] : null;\n"
-            "        return {\n"
-            "          activeConvId: activeId,\n"
-            "          sessionTurns: activeTurns.length,\n"
-            "          sessionTotal,\n"
-            "          sessionInput,\n"
-            "          sessionOutput,\n"
-            "          sessionCacheRead,\n"
-            "          cacheHitRate,\n"
-            "          fiveHourTotal,\n"
-            "          todayTotal,\n"
-            "          lastTurn,\n"
-            "          updatedAt: now,\n"
-            "        };\n"
-            "      } catch (_) {\n"
-            "        return null;\n"
-            "      }\n"
-            "    });\n"
-            "  } catch (_) {}\n"
-            "})();\n"
         )
-        upsert_injection(ipc_path, ctx_code, CONTEXT_MENU_MARKER, "右键上下文菜单与用量桥接")
+        upsert_injection(ipc_path, ctx_code, CONTEXT_MENU_MARKER, "右键上下文菜单汉化")
     print(f"[汇总] 主进程模块更新: {files_hit} 个文件，应用 {rules_hit} 处替换。")
 
 
-def inject_all(app_dir, dom_code, menu_code, quota_code=""):
+def inject_all(app_dir, dom_code, menu_code):
     preload_path = os.path.join(app_dir, "dist", "preload.js")
     wizard_preload_path = os.path.join(app_dir, "dist", "ideInstall", "wizardPreload.js")
     ssh_preload_path = os.path.join(app_dir, "dist", "remote", "sshPromptPreload.js")
@@ -386,9 +285,8 @@ def inject_all(app_dir, dom_code, menu_code, quota_code=""):
     tray_path = os.path.join(app_dir, "dist", "tray.js")
     loading_path = os.path.join(app_dir, "dist", "loadingOverlay.js")
 
+    remove_injection(preload_path, QUOTA_MARKER, "旧版用量前端组件")
     upsert_injection(preload_path, dom_code, DOM_MARKER, "主界面 DOM 汉化引擎")
-    if quota_code:
-        upsert_injection(preload_path, quota_code, QUOTA_MARKER, "用量与剩余额度前端组件")
     upsert_injection(wizard_preload_path, dom_code, DOM_MARKER, "IDE 安装向导 DOM 汉化引擎")
     upsert_injection(ssh_preload_path, dom_code, DOM_MARKER, "SSH 弹窗 DOM 汉化引擎")
     patch_menu_js(menu_path, menu_code)
@@ -435,7 +333,6 @@ def run_patch(resources_dir, force=False, no_kill=False, no_launch=False):
     assets_hash = compute_assets_hash()
     dom_code = read_text(DOM_ASSET_PATH)
     menu_code = read_text(MENU_ASSET_PATH)
-    quota_code = read_text(QUOTA_ASSET_PATH) if os.path.exists(QUOTA_ASSET_PATH) else ""
 
     # 情况 A：存在原生 app.asar（首次安装或官方 OTA 自动更新后释放了新包）
     if os.path.exists(asar_path):
@@ -452,7 +349,7 @@ def run_patch(resources_dir, force=False, no_kill=False, no_launch=False):
         asar_stat = os.stat(asar_path)
         print("[执行] 正在解包官方 app.asar...")
         extract_asar(asar_path, app_dir)
-        inject_all(app_dir, dom_code, menu_code, quota_code)
+        inject_all(app_dir, dom_code, menu_code)
         write_meta(app_dir, asar_stat, assets_hash)
 
         print("[执行] 正在切换为汉化加载模式 (app.asar -> app.asar.disabled)...")
@@ -472,14 +369,14 @@ def run_patch(resources_dir, force=False, no_kill=False, no_launch=False):
             rmtree_with_retry(app_dir)
             asar_stat = os.stat(disabled_path)
             extract_asar(disabled_path, app_dir)
-            inject_all(app_dir, dom_code, menu_code, quota_code)
+            inject_all(app_dir, dom_code, menu_code)
             write_meta(app_dir, asar_stat, assets_hash)
             print("[完成] 强制重新汉化完成！")
         elif meta.get("assetsHash") != assets_hash:
             print("[执行] 检测到汉化词典有更新，正在热更新注入...")
             if not no_kill:
                 stop_antigravity()
-            inject_all(app_dir, dom_code, menu_code, quota_code)
+            inject_all(app_dir, dom_code, menu_code)
             write_meta(app_dir, os.stat(disabled_path), assets_hash)
             print("[完成] 汉化词典热更新完成！")
         else:
@@ -495,7 +392,7 @@ def run_patch(resources_dir, force=False, no_kill=False, no_launch=False):
             stop_antigravity()
         asar_stat = os.stat(disabled_path)
         extract_asar(disabled_path, app_dir)
-        inject_all(app_dir, dom_code, menu_code, quota_code)
+        inject_all(app_dir, dom_code, menu_code)
         write_meta(app_dir, asar_stat, assets_hash)
         print("[完成] 重建汉化目录成功！")
         if not no_launch:
