@@ -121,6 +121,32 @@ def extract_asar(asar_path, dest_dir):
         extract_node(header.get("files", {}), dest_dir)
 
 
+def sync_unpacked_assets(resources_dir, app_dir):
+    """Mirror files from app.asar.unpacked into unpacked app directory (e.g. icon.ico, native modules)."""
+    unpacked_dir = os.path.join(resources_dir, "app.asar.unpacked")
+    if not os.path.isdir(unpacked_dir):
+        return 0
+    copied = 0
+    for root, _, files in os.walk(unpacked_dir):
+        rel_root = os.path.relpath(root, unpacked_dir)
+        dest_root = app_dir if rel_root == "." else os.path.join(app_dir, rel_root)
+        os.makedirs(dest_root, exist_ok=True)
+        for name in files:
+            src_file = os.path.join(root, name)
+            dst_file = os.path.join(dest_root, name)
+            try:
+                src_size = os.path.getsize(src_file)
+                if os.path.exists(dst_file) and os.path.getsize(dst_file) == src_size:
+                    continue
+                shutil.copy2(src_file, dst_file)
+                copied += 1
+            except OSError as e:
+                print(f"[警告] 同步 unpacked 资源失败 ({name}): {e}")
+    if copied > 0:
+        print(f"[成功] 已同步 {copied} 个原生 unpacked 资源文件 (含应用与托盘图标)")
+    return copied
+
+
 def upsert_injection(file_path, injection_code, marker, label):
     if not os.path.exists(file_path):
         print(f"[跳过] 未找到 {os.path.relpath(file_path)}，跳过 {label}")
@@ -373,6 +399,7 @@ def run_patch(resources_dir, force=False, no_kill=False, no_launch=False):
         asar_stat = os.stat(asar_path)
         print("[执行] 正在解包官方 app.asar...")
         extract_asar(asar_path, app_dir)
+        sync_unpacked_assets(resources_dir, app_dir)
         inject_all(app_dir, dom_code, menu_code)
         write_meta(app_dir, asar_stat, assets_hash)
 
@@ -393,6 +420,7 @@ def run_patch(resources_dir, force=False, no_kill=False, no_launch=False):
             rmtree_with_retry(app_dir)
             asar_stat = os.stat(disabled_path)
             extract_asar(disabled_path, app_dir)
+            sync_unpacked_assets(resources_dir, app_dir)
             inject_all(app_dir, dom_code, menu_code)
             write_meta(app_dir, asar_stat, assets_hash)
             print("[完成] 强制重新汉化完成！")
@@ -400,10 +428,12 @@ def run_patch(resources_dir, force=False, no_kill=False, no_launch=False):
             print("[执行] 检测到汉化词典有更新，正在热更新注入...")
             if not no_kill:
                 stop_antigravity()
+            sync_unpacked_assets(resources_dir, app_dir)
             inject_all(app_dir, dom_code, menu_code)
             write_meta(app_dir, os.stat(disabled_path), assets_hash)
             print("[完成] 汉化词典热更新完成！")
         else:
+            sync_unpacked_assets(resources_dir, app_dir)
             print("[OK] 当前已是最新汉化版本，无需重复解包。")
         if not no_launch:
             launch_antigravity()
@@ -416,6 +446,7 @@ def run_patch(resources_dir, force=False, no_kill=False, no_launch=False):
             stop_antigravity()
         asar_stat = os.stat(disabled_path)
         extract_asar(disabled_path, app_dir)
+        sync_unpacked_assets(resources_dir, app_dir)
         inject_all(app_dir, dom_code, menu_code)
         write_meta(app_dir, asar_stat, assets_hash)
         print("[完成] 重建汉化目录成功！")
