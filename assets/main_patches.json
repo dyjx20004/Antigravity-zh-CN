@@ -29,32 +29,6 @@
       "modal?.updateStatus('请在你的设备上验证以继续…');"
     ]
   ],
-  "dist/computer/hud.js": [
-    [
-      "<title>AGY Desktop HUD</title>",
-      "<title>AGY 桌面控制栏</title>"
-    ],
-    [
-      "<div id=\"status\">AGY is controlling your Mac</div>",
-      "<div id=\"status\">AGY 正在控制你的电脑</div>"
-    ],
-    [
-      "<button id=\"stop\">Stop</button><button id=\"resume\">Resume</button>",
-      "<button id=\"stop\">停止</button><button id=\"resume\">恢复</button>"
-    ],
-    [
-      "end.textContent = 'Stopped';",
-      "end.textContent = '已停止';"
-    ],
-    [
-      "end.textContent = 'Stop';",
-      "end.textContent = '停止';"
-    ],
-    [
-      "title: 'AGY Desktop HUD',",
-      "title: 'AGY 桌面控制栏',"
-    ]
-  ],
   "dist/deviceChooser.js": [
     [
       "hid: 'HID device',",
@@ -122,7 +96,11 @@
     ],
     [
       "title: 'Open workspaces',",
-      "title: '打开工作区',"
+      "title: '打开多个工作区',"
+    ],
+    [
+      "title: 'Select Download Folder',",
+      "title: '选择下载文件夹',"
     ]
   ],
   "dist/main.js": [
@@ -443,12 +421,12 @@
   ],
   "dist/tray.js": [
     [
-      "    contextMenu = electron_1.Menu.buildFromTemplate(actions);",
-      "    const translatedActions = actions.map(action => {\n        if (action.label === 'No agents running') action.label = '没有运行中的智能体';\n        if (action.label && action.label.startsWith('Open ')) action.label = '打开 Antigravity';\n        if (action.label === 'Show Antigravity') action.label = '显示 Antigravity';\n        if (action.label === 'Quit') action.label = '退出';\n        return action;\n    });\n    contextMenu = electron_1.Menu.buildFromTemplate(translatedActions);"
+      "function formatRunningAgentsLabel(count) {\n    return ((count > 0 ? `${count}` : 'No') +\n        ' agent' +\n        (count === 1 ? '' : 's') +\n        ' running');\n}",
+      "function formatRunningAgentsLabel(count) {\n    return count > 0 ? `${count} 个智能体运行中` : '没有运行中的智能体';\n}"
     ],
     [
-      "            countItem.label =\n                (count > 0 ? `${count}` : 'No') +\n                    ' agent' +\n                    (count === 1 ? '' : 's') +\n                    ' running';",
-      "            countItem.label = count > 0 ? `${count} 个智能体运行中` : '没有运行中的智能体';"
+      "    contextMenu = electron_1.Menu.buildFromTemplate(actions);",
+      "    const translatedActions = actions.map(action => {\n        if (action.label === 'No agents running') action.label = '没有运行中的智能体';\n        if (action.label && action.label.startsWith('Open ')) action.label = '打开 Antigravity';\n        if (action.label === 'Show Antigravity') action.label = '显示 Antigravity';\n        if (action.label === 'Quit') action.label = '退出';\n        return action;\n    });\n    contextMenu = electron_1.Menu.buildFromTemplate(translatedActions);"
     ]
   ],
   "dist/updater.js": [
@@ -549,8 +527,54 @@
   ],
   "dist/loadingOverlay.js": [
     [
-      ">Loading Antigravity<",
-      ">正在加载 Antigravity<"
+      "const LABELS = {\n    minimize: 'Minimize',\n    maximize: 'Maximize',\n    close: 'Close',\n};",
+      "const LABELS = {\n    minimize: '最小化',\n    maximize: '最大化',\n    close: '关闭',\n};"
+    ]
+  ],
+  "dist/computer/computerTray.js": [
+    [
+      "? 'An agent needs your confirmation'",
+      "? '智能体需要您的确认'"
+    ],
+    [
+      ": 'An agent needs your permission',",
+      ": '智能体需要您的权限授权',"
+    ]
+  ],
+  "dist/computer/desktopTrayController.js": [
+    [
+      "    needs_confirmation: 'Needs confirmation',\n    needs_permission: 'Needs permission',\n    in_control: \"You're in control\",\n    working: 'Working',",
+      "    needs_confirmation: '需要确认',\n    needs_permission: '需要授权',\n    in_control: '已由您接管',\n    working: '运行中',"
+    ],
+    [
+      "    items.push({ label: 'Review in Hub', click: () => a.review(r) });",
+      "    items.push({ label: '在中心窗口中查看', click: () => a.review(r) });"
+    ],
+    [
+      "        label: r.status === 'needs_confirmation' ? 'Deny && Stop' : 'Stop',",
+      "        label: r.status === 'needs_confirmation' ? '拒绝并停止' : '停止',"
+    ],
+    [
+      "            label: 'Stop all desktop agents',",
+      "            label: '停止所有桌面控制智能体',"
+    ]
+  ],
+  "dist/remote/signInCallback.js": [
+    [
+      "const SIGNED_IN = page('You have successfully authenticated.', 'You can close this tab and return to Antigravity.');",
+      "const SIGNED_IN = page('身份验证成功', '您现在可以关闭此标签页并返回 Antigravity。');"
+    ],
+    [
+      "    return page(\"Sign-in didn't finish\", `Antigravity couldn't reach ${host} to finish signing in. ` +\n        'Sign in again from Antigravity.');",
+      "    return page('登录未能完成', `Antigravity 无法连接到 ${host} 以完成登录。` +\n        '请从 Antigravity 中重新发起登录。');"
+    ],
+    [
+      "    return page(\"Sign-in didn't finish\", 'This sign-in came back from another server than the sign-in page you ' +\n        `agreed to, so Antigravity didn't pass it on to ${host}.`);",
+      "    return page('登录未能完成', '此次登录回调来自与您确认页面不同的服务器，' +\n        `因此 Antigravity 未将其传递至 ${host}。`);"
+    ],
+    [
+      "    return page(\"Sign-in didn't finish\", `Antigravity on ${host} couldn't finish signing in (HTTP ${status}). ` +\n        'Sign in again from Antigravity.');",
+      "    return page('登录未能完成', `${host} 上的 Antigravity 无法完成登录（HTTP ${status}）。` +\n        '请从 Antigravity 中重新发起登录。');"
     ]
   ]
 }

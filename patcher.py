@@ -182,6 +182,23 @@ def patch_tray_js(tray_path):
         print("[跳过] dist/tray.js 已汉化")
         return
 
+    # 适配 v2.39+ 独立函数 formatRunningAgentsLabel(count)
+    fn_pattern = re.compile(
+        r"function\s+formatRunningAgentsLabel\s*\(\s*count\s*\)\s*\{\s*return\s*\(\s*\(\s*count\s*>\s*0\s*\?\s*`\$\{count\}`\s*:\s*'No'\s*\)\s*\+\s*' agent'\s*\+\s*\(\s*count\s*===\s*1\s*\?\s*''\s*:\s*'s'\s*\)\s*\+\s*' running'\s*\);\s*\}",
+        re.MULTILINE,
+    )
+    fn_replacement = (
+        "function formatRunningAgentsLabel(count) {\n"
+        "    return count > 0 ? `${count} 个智能体运行中` : '没有运行中的智能体';\n"
+        "}"
+    )
+    new_content, n = fn_pattern.subn(fn_replacement, content)
+    if n > 0:
+        write_text(tray_path, new_content)
+        print("[成功] 已汉化系统托盘动态智能体计数 (dist/tray.js)")
+        return
+
+    # 向下兼容旧版内联 countItem.label
     pattern = re.compile(
         r"countItem\.label\s*=\s*\(\s*count\s*>\s*0\s*\?\s*`\$\{count\}`\s*:\s*'No'\s*\)\s*\+\s*' agent'\s*\+\s*\(count\s*===\s*1\s*\?\s*''\s*:\s*'s'\)\s*\+\s*' running';",
         re.MULTILINE,
@@ -201,11 +218,17 @@ def patch_loading_overlay_js(loading_path):
     if not os.path.exists(loading_path):
         return
     content = read_text(loading_path)
+    changed = False
     if ">Loading Antigravity<" in content:
-        write_text(
-            loading_path,
-            content.replace(">Loading Antigravity<", ">正在加载 Antigravity<"),
-        )
+        content = content.replace(">Loading Antigravity<", ">正在加载 Antigravity<")
+        changed = True
+    old_labels = "const LABELS = {\n    minimize: 'Minimize',\n    maximize: 'Maximize',\n    close: 'Close',\n};"
+    new_labels = "const LABELS = {\n    minimize: '最小化',\n    maximize: '最大化',\n    close: '关闭',\n};"
+    if old_labels in content:
+        content = content.replace(old_labels, new_labels)
+        changed = True
+    if changed:
+        write_text(loading_path, content)
         print("[成功] 已汉化启动加载界面 (dist/loadingOverlay.js)")
 
 
@@ -250,11 +273,12 @@ def apply_main_patches(app_dir):
         content = read_text(full_path)
         file_hits = 0
         for old_str, new_str in rules:
-            if new_str in content:
+            if old_str not in content:
                 continue
-            if old_str in content:
-                content = content.replace(old_str, new_str)
-                file_hits += 1
+            if old_str in new_str and new_str in content:
+                continue
+            content = content.replace(old_str, new_str)
+            file_hits += 1
         if file_hits > 0:
             write_text(full_path, content)
             files_hit += 1
